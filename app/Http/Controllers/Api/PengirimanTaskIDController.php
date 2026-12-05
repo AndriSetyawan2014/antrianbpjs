@@ -94,7 +94,23 @@ class PengirimanTaskIDController extends Controller
             ], 422);
         }
 
-        return $this->taskID_otomatis($urlQL, $tanggal);
+        if ($request->boolean('sync')) {
+            return $this->taskID_otomatis($urlQL, $tanggal);
+        }
+
+        \App\Jobs\RunTaskIdOtomatisJob::dispatch($urlQL, $tanggal);
+
+        return response()->json([
+            'metadata' => [
+                'code'    => 200,
+                'message' => "Sinkronisasi Task ID ($urlQL) telah dimasukkan ke Background Queue. Worker akan memproses data di belakang layar.",
+            ],
+            'response' => [
+                'urlQL' => $urlQL,
+                'tanggal' => $tanggal,
+                'queued' => true,
+            ],
+        ], 200);
     }
 
     public function run_taskid_by_kodebooking(Request $request)

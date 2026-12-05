@@ -531,10 +531,11 @@ $(document).ready(function() {
                         let msg = res.metadata ? res.metadata.message : 'Berhasil diproses.';
                         Swal.fire({
                             icon: 'success',
-                            title: 'Proses Selesai!',
+                            title: 'Dijadwalkan ke Queue!',
                             text: msg,
                             confirmButtonText: 'OK'
-                        });
+                        }).then(refreshQueueStatus);
+                        queueToast(msg, 'success');
                     },
                     error: function(err) {
                         Swal.fire({
