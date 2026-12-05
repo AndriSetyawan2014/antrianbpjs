@@ -57,9 +57,28 @@ class TambahAntrianOnlineController extends Controller
         $sampai  = Carbon::now()->addDay()->toDateString(); // Besok
         // --------------------------------------------------------------
 
+        $results = [];
         foreach ($allowedQL as $ql) {
-            $this->data_pending_kodebooking_get($ql, null, $dari, $sampai);
+            $res = $this->data_pending_kodebooking_get($ql, null, $dari, $sampai);
+            $statusCode = method_exists($res, 'getStatusCode') ? $res->getStatusCode() : 200;
+            $payload = method_exists($res, 'getData') ? $res->getData(true) : [];
+            $results[$ql] = [
+                'code' => $statusCode,
+                'message' => $payload['metadata']['message'] ?? $payload['error'] ?? 'Diproses',
+            ];
         }
+
+        return response()->json([
+            'metadata' => [
+                'code' => 200,
+                'message' => "Tarik & sinkron Kode Booking semua cabang ({$dari} s/d {$sampai}) selesai diproses.",
+            ],
+            'response' => [
+                'dari' => $dari,
+                'sampai' => $sampai,
+                'branches' => $results,
+            ],
+        ], 200);
     }
 
     public function kodebooking_get_by_ql(Request $request)
@@ -951,15 +970,111 @@ class TambahAntrianOnlineController extends Controller
         ]);
     }
 
+    /**
+     * Deteksi proses queue:work yang sedang berjalan di OS (Windows / Linux)
+     */
+    private function detectRunningQueueWorkers(): array
+    {
+        $processes = [];
+
+        if (!function_exists('shell_exec')) {
+            return $processes;
+        }
+
+        try {
+            if (PHP_OS_FAMILY === 'Windows') {
+                $cmd = 'powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name=\'php.exe\'\" | Where-Object { $_.CommandLine -like \'*queue:work*\' } | Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress" 2>nul';
+                $output = @shell_exec($cmd);
+                if (is_string($output) && trim($output) !== '') {
+                    $decoded = json_decode(trim($output), true);
+                    if (is_array($decoded)) {
+                        $items = isset($decoded['ProcessId']) ? [$decoded] : $decoded;
+                        foreach ($items as $item) {
+                            if (!empty($item['ProcessId'])) {
+                                $processes[] = [
+                                    'pid' => (string) $item['ProcessId'],
+                                    'uptime' => '-',
+                                    'command' => trim((string) ($item['CommandLine'] ?? 'php artisan queue:work')),
+                                ];
+                            }
+                        }
+                    }
+                }
+            } else {
+                $output = @shell_exec("ps -eo pid,etime,args 2>/dev/null | grep '[a]rtisan queue:work'");
+                if (is_string($output) && trim($output) !== '') {
+                    $lines = preg_split('/\r\n|\r|\n/', trim($output));
+                    foreach ($lines as $line) {
+                        $line = trim($line);
+                        if ($line === '') {
+                            continue;
+                        }
+                        if (preg_match('/^(\d+)\s+(\S+)\s+(.+)$/', $line, $m)) {
+                            $processes[] = [
+                                'pid' => $m[1],
+                                'uptime' => $m[2],
+                                'command' => $m[3],
+                            ];
+                        }
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            // Abaikan error deteksi proses OS, fallback ke pengecekan reserved_at
+        }
+
+        return array_slice($processes, 0, 10);
+    }
+
     public function queue_status()
     {
         try {
             $total = \DB::table('jobs')->count();
+            $processing = \DB::table('jobs')->whereNotNull('reserved_at')->count();
+            $waiting = max(0, $total - $processing);
             $failed = \DB::table('failed_jobs')->count();
+
             $detail = \DB::table('jobs')
-                ->select('queue', \DB::raw('count(*) as total'))
+                ->select(
+                    'queue',
+                    \DB::raw('COUNT(*) as total'),
+                    \DB::raw('SUM(CASE WHEN reserved_at IS NOT NULL THEN 1 ELSE 0 END) as processing'),
+                    \DB::raw('SUM(CASE WHEN reserved_at IS NULL THEN 1 ELSE 0 END) as waiting')
+                )
                 ->groupBy('queue')
                 ->get();
+
+            $oldestTs = \DB::table('jobs')->min('created_at');
+            $oldestJobAt = $oldestTs ? date('Y-m-d H:i:s', (int) $oldestTs) : null;
+
+            $recentFailed = [];
+            if ($failed > 0) {
+                $failedRows = \DB::table('failed_jobs')
+                    ->select('id', 'queue', 'failed_at', 'exception')
+                    ->orderBy('id', 'desc')
+                    ->limit(5)
+                    ->get();
+                foreach ($failedRows as $fRow) {
+                    $firstLine = strtok((string) ($fRow->exception ?? ''), "\r\n");
+                    $recentFailed[] = [
+                        'id' => $fRow->id,
+                        'queue' => $fRow->queue,
+                        'failed_at' => $fRow->failed_at,
+                        'error' => mb_substr((string) $firstLine, 0, 180),
+                    ];
+                }
+            }
+
+            $workerProcesses = $this->detectRunningQueueWorkers();
+            $workerCount = count($workerProcesses);
+            $detectedVia = 'none';
+            if ($workerCount > 0) {
+                $detectedVia = 'process_list';
+            } elseif ($processing > 0) {
+                $detectedVia = 'reserved_job';
+                $workerCount = 1;
+            }
+            $workerRunning = $workerCount > 0;
 
             // Menghitung jumlah data aktual yang akan diproses dari payload tiap Job (dibatasi agar tidak membebani memori jika ribuan job)
             $totalDataDiproses = 0;
@@ -995,17 +1110,45 @@ class TambahAntrianOnlineController extends Controller
             }
 
             return response()->json([
+                'metadata' => [
+                    'code' => 200,
+                    'message' => 'OK',
+                ],
+                'response' => [
+                    'pending' => $total,
+                    'waiting' => $waiting,
+                    'processing' => $processing,
+                    'failed' => $failed,
+                    'worker_running' => $workerRunning,
+                    'worker_count' => $workerCount,
+                ],
                 'status' => 'success',
                 'data' => [
+                    'worker' => [
+                        'running' => $workerRunning,
+                        'count' => $workerCount,
+                        'detected_via' => $detectedVia,
+                        'processes' => $workerProcesses,
+                        'os' => PHP_OS_FAMILY,
+                    ],
+                    'queue_driver' => config('queue.default'),
                     'total_antrean' => $total,
+                    'menunggu' => $waiting,
+                    'sedang_diproses' => $processing,
                     'total_gagal' => $failed,
                     'total_data_diproses' => $totalDataDiproses,
+                    'oldest_job_at' => $oldestJobAt,
                     'detail' => $detail,
-                    'server_time' => date('Y-m-d H:i:s')
+                    'recent_failed' => $recentFailed,
+                    'server_time' => date('Y-m-d H:i:s'),
                 ]
             ], 200);
         } catch (\Exception $e) {
             return response()->json([
+                'metadata' => [
+                    'code' => 500,
+                    'message' => $e->getMessage(),
+                ],
                 'status' => 'error',
                 'message' => $e->getMessage()
             ], 500);

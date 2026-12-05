@@ -25,9 +25,28 @@ class PengirimanTaskIDController extends Controller
         $sampai  = Carbon::now()->toDateString();           // Hari ini
         // --------------------------------------------------------------
 
+        $results = [];
         foreach ($allowedQL as $ql) {
-            $this->data_pending_taskID_get($ql, null, $dari, $sampai);
+            $res = $this->data_pending_taskID_get($ql, null, $dari, $sampai);
+            $statusCode = method_exists($res, 'getStatusCode') ? $res->getStatusCode() : 200;
+            $payload = method_exists($res, 'getData') ? $res->getData(true) : [];
+            $results[$ql] = [
+                'code' => $statusCode,
+                'message' => $payload['metadata']['message'] ?? $payload['error'] ?? 'Diproses',
+            ];
         }
+
+        return response()->json([
+            'metadata' => [
+                'code' => 200,
+                'message' => "Tarik & sinkron Task ID semua cabang ({$dari} s/d {$sampai}) selesai diproses.",
+            ],
+            'response' => [
+                'dari' => $dari,
+                'sampai' => $sampai,
+                'branches' => $results,
+            ],
+        ], 200);
     }
 
     public function taskid_get_by_ql(Request $request)

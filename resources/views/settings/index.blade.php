@@ -19,18 +19,64 @@
                 <h5 class="card-title font-weight-bold"><i class="fas fa-sync-alt me-2 text-primary"></i> Sinkronisasi BPJS</h5>
             </div>
             <div class="card-body">
-                <p class="text-muted">Gunakan fitur ini untuk mengirim ulang (re-upload) seluruh antrean dan Task ID BPJS (7 hari terakhir) yang berstatus error / tertunda.</p>
+                <div class="mb-3">
+                    <div class="fw-semibold text-dark mb-1" style="font-size: 0.9rem;">
+                        <i class="fas fa-cloud-download-alt me-1 text-primary"></i> Tarik Data SIRSTQL &amp; Sinkronisasi (Semua Cabang)
+                    </div>
+                    <p class="text-muted small mb-2">Menarik data pending dari server SIMRS/SIRSTQL untuk seluruh cabang (QLJ, QLKP, QLTMG) lalu memasukkannya ke antrian pengiriman BPJS.</p>
+                    <div class="row g-2">
+                        <div class="col-sm-6">
+                            <button type="button"
+                                class="btn btn-primary w-100 text-start py-2 px-3 shadow-sm btn-sync-all"
+                                data-endpoint="{{ url('api/kodebooking-all-ql') }}"
+                                data-title="Tarik &amp; Sinkron Kode Booking?"
+                                data-desc="Sistem akan menarik data Kode Booking pending (hari ini s/d besok) dari SIRSTQL untuk semua cabang (QLJ, QLKP, QLTMG) dan memasukkannya ke queue.">
+                                <div class="d-flex align-items-center">
+                                    <i class="fas fa-calendar-check fa-lg me-2"></i>
+                                    <div>
+                                        <div class="fw-bold" style="font-size: 0.85rem; line-height: 1.2;">Kode Booking All QL</div>
+                                        <div style="font-size: 0.72rem; opacity: 0.9;">Hari ini s/d Besok</div>
+                                    </div>
+                                </div>
+                            </button>
+                        </div>
+                        <div class="col-sm-6">
+                            <button type="button"
+                                class="btn btn-info text-white w-100 text-start py-2 px-3 shadow-sm btn-sync-all"
+                                data-endpoint="{{ url('api/taskid-all-ql') }}"
+                                data-title="Tarik &amp; Sinkron Task ID?"
+                                data-desc="Sistem akan menarik data Task ID pending (7 hari terakhir) dari SIRSTQL untuk semua cabang (QLJ, QLKP, QLTMG) dan memasukkannya ke queue.">
+                                <div class="d-flex align-items-center">
+                                    <i class="fas fa-tasks fa-lg me-2"></i>
+                                    <div>
+                                        <div class="fw-bold" style="font-size: 0.85rem; line-height: 1.2;">Task ID All QL</div>
+                                        <div style="font-size: 0.72rem; opacity: 0.9;">7 Hari Terakhir</div>
+                                    </div>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+                </div>
 
-                <div class="d-grid gap-2">
-                    <button type="button" class="btn btn-outline-primary btn-sync-taskid" data-urlql="QLJ">
-                        <i class="fas fa-paper-plane me-2"></i> Kirim Ulang Task ID (Pusat / QLJ)
-                    </button>
-                    <button type="button" class="btn btn-outline-success btn-sync-taskid" data-urlql="QLKP">
-                        <i class="fas fa-paper-plane me-2"></i> Kirim Ulang Task ID (Kulon Progo)
-                    </button>
-                    <button type="button" class="btn btn-outline-info btn-sync-taskid" data-urlql="QLTMG">
-                        <i class="fas fa-paper-plane me-2"></i> Kirim Ulang Task ID (Temanggung)
-                    </button>
+                <hr class="my-3">
+
+                <div>
+                    <div class="fw-semibold text-dark mb-1" style="font-size: 0.9rem;">
+                        <i class="fas fa-paper-plane me-1 text-secondary"></i> Kirim Ulang Task ID Lokal per Cabang
+                    </div>
+                    <p class="text-muted small mb-2">Mengirim ulang data Task ID yang sudah ada di database lokal (7 hari terakhir) berstatus error / tertunda tanpa menarik ulang dari SIRSTQL.</p>
+
+                    <div class="d-grid gap-2">
+                        <button type="button" class="btn btn-outline-primary btn-sync-taskid" data-urlql="QLJ">
+                            <i class="fas fa-paper-plane me-2"></i> Kirim Ulang Task ID (Yogyakarta)
+                        </button>
+                        <button type="button" class="btn btn-outline-success btn-sync-taskid" data-urlql="QLKP">
+                            <i class="fas fa-paper-plane me-2"></i> Kirim Ulang Task ID (Kulon Progo)
+                        </button>
+                        <button type="button" class="btn btn-outline-info btn-sync-taskid" data-urlql="QLTMG">
+                            <i class="fas fa-paper-plane me-2"></i> Kirim Ulang Task ID (Temanggung)
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -65,27 +111,75 @@
 <div class="row">
     <div class="col-md-6">
         <div class="card shadow-sm border-0 mb-4">
-            <div class="card-header bg-white border-bottom-0 pt-4 pb-0">
-                <h5 class="card-title font-weight-bold"><i class="fas fa-server me-2 text-primary"></i> Background Queue</h5>
+            <div class="card-header bg-white border-bottom-0 pt-4 pb-0 d-flex justify-content-between align-items-center">
+                <h5 class="card-title font-weight-bold mb-0"><i class="fas fa-server me-2 text-primary"></i> Background Queue</h5>
+                <span class="badge bg-secondary" id="queueWorkerBadge">
+                    <i class="fas fa-spinner fa-spin me-1"></i> Memeriksa…
+                </span>
             </div>
             <div class="card-body">
-                <p class="text-muted">Kelola worker pengiriman Task ID / Kode Booking ke BPJS tanpa timeout dashboard.</p>
-                <div class="alert alert-info py-2" id="queueStatusBox" role="status">
+                <p class="text-muted mb-3">Kelola worker pengiriman Task ID / Kode Booking ke BPJS tanpa timeout dashboard.</p>
+
+                <div class="alert alert-info py-2 mb-3" id="queueStatusBox" role="status">
                     <i class="fas fa-spinner fa-spin me-1"></i> Memeriksa status queue…
                 </div>
+
+                {{-- Ringkasan Kondisi Antrian --}}
+                <div class="row g-2 mb-3" id="queueMetricsGrid">
+                    <div class="col-6">
+                        <div class="p-2 rounded border bg-light">
+                            <div class="text-muted" style="font-size: 0.72rem;">Antrian Job (Menunggu / Proses)</div>
+                            <div class="fw-bold fs-6" id="qMetricJobs">-</div>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="p-2 rounded border bg-light">
+                            <div class="text-muted" style="font-size: 0.72rem;">Estimasi Data Diproses</div>
+                            <div class="fw-bold fs-6" id="qMetricRecords">-</div>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="p-2 rounded border bg-light">
+                            <div class="text-muted" style="font-size: 0.72rem;">Job Gagal (failed_jobs)</div>
+                            <div class="fw-bold fs-6" id="qMetricFailed">-</div>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="p-2 rounded border bg-light">
+                            <div class="text-muted" style="font-size: 0.72rem;">Driver &amp; Waktu Server</div>
+                            <div class="fw-semibold" style="font-size: 0.82rem;" id="qMetricMeta">-</div>
+                        </div>
+                    </div>
+                </div>
+
+                {{-- Detail Tambahan (Per Queue, Worker PID, Job Tertua, Error) --}}
+                <div id="queueExtraDetails" class="mb-3 small" style="display: none;"></div>
+
                 <div class="d-grid gap-2">
-                    <button type="button" class="btn btn-outline-primary" id="btnQueueStart">
-                        <i class="fas fa-play me-2"></i> Start Worker
-                    </button>
-                    <button type="button" class="btn btn-outline-secondary" id="btnQueueStop">
-                        <i class="fas fa-stop me-2"></i> Stop Worker
-                    </button>
-                    <button type="button" class="btn btn-outline-danger" id="btnQueueClear">
-                        <i class="fas fa-trash me-2"></i> Clear Queue
-                    </button>
-                    <button type="button" class="btn btn-outline-dark" id="btnQueueRefresh">
-                        <i class="fas fa-sync-alt me-2"></i> Refresh Status
-                    </button>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <button type="button" class="btn btn-outline-primary w-100" id="btnQueueStart">
+                                <i class="fas fa-play me-1"></i> Start Worker
+                            </button>
+                        </div>
+                        <div class="col-6">
+                            <button type="button" class="btn btn-outline-secondary w-100" id="btnQueueStop">
+                                <i class="fas fa-stop me-1"></i> Stop Worker
+                            </button>
+                        </div>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <button type="button" class="btn btn-outline-danger w-100" id="btnQueueClear">
+                                <i class="fas fa-trash me-1"></i> Clear Queue
+                            </button>
+                        </div>
+                        <div class="col-6">
+                            <button type="button" class="btn btn-outline-dark w-100" id="btnQueueRefresh">
+                                <i class="fas fa-sync-alt me-1"></i> Refresh Status
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -149,20 +243,166 @@ $(document).ready(function() {
     });
 
     // ── Queue management ──
+    function escapeHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
     function queueToast(msg, type) {
         if (window.showGlobalToast) window.showGlobalToast(msg, type);
     }
     function refreshQueueStatus() {
         const box = $('#queueStatusBox');
-        box.html('<i class="fas fa-spinner fa-spin me-1"></i> Memeriksa status queue…');
+        const badge = $('#queueWorkerBadge');
+        const extra = $('#queueExtraDetails');
+        box.removeClass('alert-success alert-warning alert-danger').addClass('alert-info')
+           .html('<i class="fas fa-spinner fa-spin me-1"></i> Memeriksa status queue…');
+        badge.removeClass('bg-success bg-danger bg-warning').addClass('bg-secondary')
+             .html('<i class="fas fa-spinner fa-spin me-1"></i> Memeriksa…');
+
         $.get('{{ url("api/queue-status") }}')
             .done(function(res) {
-                const pending = res?.response?.pending ?? res?.pending ?? '?';
-                box.removeClass('alert-info alert-success alert-warning')
-                   .addClass(Number(pending) > 0 ? 'alert-warning' : 'alert-success')
-                   .html(`<i class="fas fa-server me-1"></i> <strong>${pending}</strong> job menunggu di queue.`);
+                const d = res?.data || {};
+                const worker = d.worker || {};
+                const isRunning = Boolean(worker.running ?? res?.response?.worker_running);
+                const workerCount = Number(worker.count ?? res?.response?.worker_count ?? 0);
+                const total = Number(d.total_antrean ?? res?.response?.pending ?? 0);
+                const waiting = Number(d.menunggu ?? res?.response?.waiting ?? total);
+                const processing = Number(d.sedang_diproses ?? res?.response?.processing ?? 0);
+                const failed = Number(d.total_gagal ?? res?.response?.failed ?? 0);
+                const totalRecords = Number(d.total_data_diproses ?? 0);
+                const driver = d.queue_driver || 'database';
+                const serverTime = d.server_time || '-';
+                const oldestJob = d.oldest_job_at || null;
+                const details = Array.isArray(d.detail) ? d.detail : [];
+                const processes = Array.isArray(worker.processes) ? worker.processes : [];
+                const recentFailed = Array.isArray(d.recent_failed) ? d.recent_failed : [];
+
+                // 1. Badge Worker
+                if (isRunning) {
+                    badge.removeClass('bg-secondary bg-danger bg-warning').addClass('bg-success')
+                         .html(`<i class="fas fa-circle me-1"></i> Worker Berjalan (${workerCount})`);
+                } else {
+                    badge.removeClass('bg-secondary bg-success bg-warning').addClass('bg-danger')
+                         .html('<i class="fas fa-stop-circle me-1"></i> Worker Berhenti');
+                }
+
+                // 2. Banner Kondisi Utama
+                let alertClass = 'alert-success';
+                let statusHtml = '';
+                if (total > 0 && !isRunning) {
+                    alertClass = 'alert-danger';
+                    statusHtml = `<i class="fas fa-exclamation-triangle me-1"></i> <strong>Ada ${total} antrian</strong> tetapi <strong>worker sedang tidak berjalan</strong>. Klik <em>Start Worker</em> untuk memproses.`;
+                } else if (total > 0 && isRunning) {
+                    alertClass = 'alert-warning';
+                    statusHtml = `<i class="fas fa-cog fa-spin me-1"></i> <strong>Worker aktif</strong> sedang memproses <strong>${total} job</strong> (${processing} diproses, ${waiting} menunggu).`;
+                } else if (isRunning) {
+                    alertClass = 'alert-success';
+                    statusHtml = `<i class="fas fa-check-circle me-1"></i> <strong>Worker berjalan</strong> dan siap menerima antrian. Tidak ada antrian tertunda.`;
+                } else {
+                    alertClass = 'alert-secondary';
+                    statusHtml = `<i class="fas fa-pause-circle me-1"></i> <strong>Tidak ada antrian</strong>, dan worker saat ini dalam kondisi berhenti.`;
+                }
+                box.removeClass('alert-info alert-success alert-warning alert-danger alert-secondary')
+                   .addClass(alertClass)
+                   .html(statusHtml);
+
+                // 3. Metrics Grid
+                $('#qMetricJobs').html(
+                    total > 0
+                        ? `<span class="text-primary">${total}</span> <small class="text-muted fw-normal">(${waiting} tunggu / ${processing} proses)</small>`
+                        : `<span class="text-success">0</span> <small class="text-muted fw-normal">(Kosong)</small>`
+                );
+                $('#qMetricRecords').html(
+                    totalRecords > 0
+                        ? `<span class="text-dark">${totalRecords.toLocaleString('id-ID')}</span> <small class="text-muted fw-normal">record</small>`
+                        : `<span class="text-muted">0 record</span>`
+                );
+                $('#qMetricFailed').html(
+                    failed > 0
+                        ? `<span class="text-danger">${failed}</span> <small class="text-muted fw-normal">job gagal</small>`
+                        : `<span class="text-success">0</span>`
+                );
+                $('#qMetricMeta').html(
+                    `<span>${escapeHtml(driver)}</span> <span class="text-muted fw-normal">(${escapeHtml(worker.os || '-')})</span><br><small class="text-muted fw-normal">${escapeHtml(serverTime)}</small>`
+                );
+
+                // 4. Detail Lainnya
+                let extraHtml = '';
+                if (oldestJob) {
+                    extraHtml += `<div class="mb-2 text-muted"><i class="far fa-clock me-1"></i> Job tertua di antrian: <strong>${escapeHtml(oldestJob)}</strong></div>`;
+                }
+
+                if (details.length > 0) {
+                    extraHtml += `
+                        <div class="mb-2">
+                            <div class="fw-semibold text-dark mb-1"><i class="fas fa-layer-group me-1 text-primary"></i> Rincian per Queue:</div>
+                            <table class="table table-sm table-bordered mb-0 bg-white">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Nama Queue</th>
+                                        <th class="text-end">Menunggu</th>
+                                        <th class="text-end">Diproses</th>
+                                        <th class="text-end">Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${details.map(item => `
+                                        <tr>
+                                            <td><code>${escapeHtml(item.queue)}</code></td>
+                                            <td class="text-end">${Number(item.waiting ?? 0)}</td>
+                                            <td class="text-end">${Number(item.processing ?? 0)}</td>
+                                            <td class="text-end fw-bold">${Number(item.total ?? 0)}</td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>`;
+                }
+
+                if (processes.length > 0) {
+                    extraHtml += `
+                        <div class="mb-2">
+                            <div class="fw-semibold text-dark mb-1"><i class="fas fa-microchip me-1 text-success"></i> Proses Worker Aktif:</div>
+                            <ul class="list-group list-group-flush border rounded">
+                                ${processes.map(p => `
+                                    <li class="list-group-item py-1 px-2">
+                                        <span class="badge bg-success me-1">PID ${escapeHtml(p.pid)}</span>
+                                        ${p.uptime && p.uptime !== '-' ? `<span class="badge bg-light text-dark border me-1">Uptime ${escapeHtml(p.uptime)}</span>` : ''}
+                                        <code class="text-muted" style="font-size: 0.72rem; word-break: break-all;">${escapeHtml(p.command)}</code>
+                                    </li>
+                                `).join('')}
+                            </ul>
+                        </div>`;
+                }
+
+                if (recentFailed.length > 0) {
+                    extraHtml += `
+                        <div>
+                            <div class="fw-semibold text-danger mb-1"><i class="fas fa-bug me-1"></i> Job Gagal Terbaru (${recentFailed.length}):</div>
+                            <ul class="list-group list-group-flush border border-danger-subtle rounded">
+                                ${recentFailed.map(f => `
+                                    <li class="list-group-item py-1 px-2">
+                                        <div><span class="badge bg-danger me-1">#${escapeHtml(f.id)}</span> <code>${escapeHtml(f.queue)}</code> <small class="text-muted">${escapeHtml(f.failed_at)}</small></div>
+                                        <div class="text-danger" style="font-size: 0.72rem; word-break: break-word;">${escapeHtml(f.error)}</div>
+                                    </li>
+                                `).join('')}
+                            </ul>
+                        </div>`;
+                }
+
+                if (extraHtml !== '') {
+                    extra.html(extraHtml).show();
+                } else {
+                    extra.hide().empty();
+                }
             })
             .fail(function() {
+                badge.removeClass('bg-secondary bg-success').addClass('bg-danger')
+                     .html('<i class="fas fa-times-circle me-1"></i> Error');
                 box.removeClass('alert-info').addClass('alert-warning')
                    .html('<i class="fas fa-exclamation-triangle me-1"></i> Gagal memuat status queue.');
             });
@@ -171,8 +411,10 @@ $(document).ready(function() {
         Swal.fire({ title: 'Memproses…', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
         $.get(url)
             .done(function(res) {
-                const msg = res?.metadata?.message || okMsg;
-                Swal.fire({ icon: 'success', title: 'Berhasil', text: msg }).then(refreshQueueStatus);
+                const msg = res?.message || res?.metadata?.message || okMsg;
+                Swal.fire({ icon: 'success', title: 'Berhasil', text: msg }).then(() => {
+                    setTimeout(refreshQueueStatus, 600);
+                });
                 queueToast(msg, 'success');
             })
             .fail(function() {
@@ -194,6 +436,71 @@ $(document).ready(function() {
         }).then((r) => { if (r.isConfirmed) hitQueue('{{ url("api/queue-clear") }}', 'Queue dibersihkan.'); });
     });
     refreshQueueStatus();
+    setInterval(refreshQueueStatus, 15000);
+
+    $('.btn-sync-all').on('click', function() {
+        const endpoint = $(this).data('endpoint');
+        const title = $(this).data('title') || 'Konfirmasi Sinkronisasi Semua Cabang';
+        const desc = $(this).data('desc') || 'Sistem akan menarik data dari SIRSTQL untuk semua cabang dan memasukkannya ke queue.';
+
+        Swal.fire({
+            title: title,
+            text: desc,
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonColor: '#0d6efd',
+            cancelButtonColor: '#6c757d',
+            confirmButtonText: 'Ya, Jalankan!',
+            cancelButtonText: 'Batal'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                Swal.fire({
+                    title: 'Menarik & Menyinkronkan Data…',
+                    html: 'Sedang mengambil data dari SIRSTQL semua cabang dan menyiapkan antrian queue.<br><br><b>Mohon tunggu, jangan tutup halaman ini.</b>',
+                    allowOutsideClick: false,
+                    allowEscapeKey: false,
+                    didOpen: () => { Swal.showLoading(); }
+                });
+
+                $.ajax({
+                    url: endpoint,
+                    type: 'GET',
+                    timeout: 300000,
+                    success: function(res) {
+                        const msg = res?.metadata?.message || 'Sinkronisasi semua cabang selesai diproses.';
+                        const branches = res?.response?.branches || null;
+                        let detailHtml = `<p class="mb-2">${escapeHtml(msg)}</p>`;
+                        if (branches && typeof branches === 'object') {
+                            detailHtml += '<div class="text-start small border rounded p-2 bg-light">';
+                            Object.keys(branches).forEach(ql => {
+                                const b = branches[ql] || {};
+                                const ok = Number(b.code) >= 200 && Number(b.code) < 300;
+                                detailHtml += `<div class="mb-1"><span class="badge ${ok ? 'bg-success' : 'bg-danger'} me-1">${escapeHtml(ql)}</span> ${escapeHtml(b.message || 'Diproses')}</div>`;
+                            });
+                            detailHtml += '</div>';
+                        }
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'Proses Selesai!',
+                            html: detailHtml,
+                            confirmButtonText: 'OK'
+                        }).then(refreshQueueStatus);
+                        queueToast(msg, 'success');
+                    },
+                    error: function(xhr) {
+                        const errMsg = xhr?.responseJSON?.metadata?.message || xhr?.responseJSON?.message || 'Gagal menghubungi server atau terjadi error saat memproses data.';
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'Terjadi Kesalahan',
+                            text: errMsg,
+                            confirmButtonText: 'Tutup'
+                        });
+                        queueToast(errMsg, 'error');
+                    }
+                });
+            }
+        });
+    });
 
     $('.btn-sync-taskid').on('click', function() {
         var urlQL = $(this).data('urlql');
