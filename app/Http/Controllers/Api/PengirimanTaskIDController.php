@@ -709,25 +709,38 @@ class PengirimanTaskIDController extends Controller
 
             $task99StartDate = Carbon::parse($tanggal)->subDays(31)->toDateString();
 
-            // PROAKTIF: Batalkan Task 99 (rentang pemeriksaan >= H-31) sebelum masuk queue jika sudah ada Task 3-7 (Batch Query tanpa N+1)
-            $task99Query = $data_taskID_model->newQuery()
-                ->from($tableTaskID . ' as t99')
-                ->leftJoin("$tableKodeBooking as dk", 't99.kodebooking', '=', 'dk.kodebooking')
-                ->select('t99.id', 't99.kodebooking')
-                ->where('t99.taskid', 99)
-                ->where('t99.reupload', 1);
+            // PROAKTIF: Batalkan Task 99 (rentang pemeriksaan >= H-31) sebelum masuk queue jika sudah ada Task 3-7 (Batch Query tanpa OR lintas tabel)
             if (!empty($kodebooking)) {
-                $task99Query->where('t99.kodebooking', '=', (string) $kodebooking);
+                $task99Pending = $data_taskID_model->newQuery()
+                    ->select('id', 'kodebooking')
+                    ->where('taskid', 99)
+                    ->where('reupload', 1)
+                    ->where('kodebooking', '=', (string) $kodebooking)
+                    ->get();
             } else {
-                $task99Query->where(function ($t99DateQ) use ($task99StartDate) {
-                    $t99DateQ->where('dk.tanggalperiksa', '>=', $task99StartDate)
-                        ->orWhere(function ($subQ) use ($task99StartDate) {
-                            $subQ->whereNull('dk.kodebooking')
-                                ->where('t99.tanggal', '>=', $task99StartDate);
-                        });
-                });
+                $t99WithDk = $data_taskID_model->newQuery()
+                    ->from($tableTaskID . ' as t99')
+                    ->join("$tableKodeBooking as dk", 't99.kodebooking', '=', 'dk.kodebooking')
+                    ->select('t99.id', 't99.kodebooking')
+                    ->where('t99.taskid', 99)
+                    ->where('t99.reupload', 1)
+                    ->where('dk.tanggalperiksa', '>=', $task99StartDate)
+                    ->get();
+
+                $t99NoDk = $data_taskID_model->newQuery()
+                    ->from($tableTaskID . ' as t99')
+                    ->leftJoin("$tableKodeBooking as dk", 't99.kodebooking', '=', 'dk.kodebooking')
+                    ->select('t99.id', 't99.kodebooking')
+                    ->where('t99.taskid', 99)
+                    ->where('t99.reupload', 1)
+                    ->where('t99.tanggal', '>=', $task99StartDate)
+                    ->whereNull('dk.kodebooking')
+                    ->get();
+
+                $task99Pending = $t99WithDk->concat($t99NoDk)->unique('id')->values();
             }
-            $task99Pending = $task99Query->get();
+
+            $activeKbMap = [];
             if ($task99Pending->isNotEmpty()) {
                 Log::info("[$urlQL] Melakukan pengecekan proaktif untuk " . $task99Pending->count() . " Task 99.");
                 $t99Kbs = $task99Pending->pluck('kodebooking')->filter()->unique()->values();
@@ -752,68 +765,59 @@ class PengirimanTaskIDController extends Controller
                 }
             }
 
-            // Pembersihan proaktif untuk Task berstatus error permanen (1 Single Query tanpa N+1 loop)
+            // Pembersihan proaktif untuk Task berstatus error permanen (dibatasi tanggal >= H-31 agar tidak full scan)
             $data_taskID_model->newQuery()
                 ->where('reupload', 1)
+                ->where('tanggal', '>=', $task99StartDate)
                 ->where(function ($q) {
                     $q->where('message', 'like', '%TaskId terakhir 7%')
                       ->orWhere('message', 'like', '%TaskId terakhir 5%');
                 })
                 ->update(['reupload' => 0]);
 
-            // Ambil semua data yang memenuhi syarat pengiriman (Reupload = 1)
-            $rawCandidates = $data_taskID_model->newQuery()->from($tableTaskID . ' as taskID')
-                ->leftJoin("$tableKodeBooking as dk", 'taskID.kodebooking', '=', 'dk.kodebooking')
-                ->where("taskID.reupload", 1)
-                ->where(function ($query) use ($tanggal, $isEmptyTanggal, $kodebooking, $task99StartDate) {
-                    if (!empty($kodebooking)) {
-                        $query->where('taskID.kodebooking', $kodebooking);
-                    } else {
-                        // Sertakan TaskID 99 (Pembatalan) hanya pada rentang pemeriksaan >= H-31
-                        $query->where(function ($t99Q) use ($task99StartDate) {
-                            $t99Q->where('taskID.taskid', 99)
-                                ->where(function ($t99DateQ) use ($task99StartDate) {
-                                    $t99DateQ->where('dk.tanggalperiksa', '>=', $task99StartDate)
-                                        ->orWhere(function ($subQ) use ($task99StartDate) {
-                                            $subQ->whereNull('dk.kodebooking')
-                                                ->where('taskID.tanggal', '>=', $task99StartDate);
-                                        });
-                                });
-                        })
-                            ->orWhere(function ($q) use ($tanggal, $isEmptyTanggal) {
-                                    if ($isEmptyTanggal) {
-                                        $startDate = Carbon::parse($tanggal)->subDays(7)->toDateString();
-                                        $endDate = Carbon::parse($tanggal)->toDateString();
-                                        
-                                        $q->whereBetween('dk.tanggalperiksa', [$startDate, $endDate])
-                                            ->orWhere(function($subQ) use ($startDate, $endDate) {
-                                                $subQ->whereNull('dk.kodebooking')
-                                                    ->whereBetween('taskID.tanggal', [$startDate, $endDate]);
-                                            });
-                                    } else {
-                                        $q->where('dk.tanggalperiksa', '=', $tanggal)
-                                            ->orWhere(function($subQ) use ($tanggal) {
-                                                $subQ->whereNull('dk.kodebooking')
-                                                  ->where('taskID.tanggal', '=', $tanggal);
-                                            });
-                                    }
-                            });
-                    }
-                })
-                ->orderBy("taskID.kodebooking")
-                ->orderBy("taskID.taskid")
-                ->groupBy("taskID.id")
-                ->get(["taskID.*"]);
+            // Ambil daftar kodebooking kandidat yang memenuhi syarat pengiriman (tanpa OR lintas tabel & tanpa GROUP BY)
+            if (!empty($kodebooking)) {
+                $candidateKbs = collect([(string) $kodebooking]);
+            } else {
+                $startDate = $isEmptyTanggal ? Carbon::parse($tanggal)->subDays(7)->toDateString() : $tanggal;
+                $endDate   = $isEmptyTanggal ? Carbon::parse($tanggal)->toDateString() : $tanggal;
 
-            // ATURAN UPLOAD BARU:
-            // 1. Jika ditemukan TaskID 3, maka TaskID 3 dapat diupload tetapi pastikan TaskID 1 dan TaskID 2 lengkap dan diupload dengan urut.
-            // 2. Jika ditemukan TaskID 5, maka TaskID 5 dapat diupload tetapi pastikan TaskID 1 sampai TaskID 5 lengkap dan diupload dengan urut.
-            // 3. Jika ditemukan TaskID 7, maka TaskID 7 dapat diupload tetapi pastikan TaskID 1 sampai TaskID 5 lengkap dan diupload dengan urut.
-            $candidateKbs = $rawCandidates->pluck('kodebooking')->filter()->unique()->values();
+                $kbFromDk = $data_taskID_model->newQuery()
+                    ->from($tableTaskID . ' as taskID')
+                    ->join("$tableKodeBooking as dk", 'taskID.kodebooking', '=', 'dk.kodebooking')
+                    ->where('taskID.reupload', 1)
+                    ->whereBetween('dk.tanggalperiksa', [$startDate, $endDate])
+                    ->distinct()
+                    ->pluck('taskID.kodebooking');
+
+                $kbNoDk = $data_taskID_model->newQuery()
+                    ->from($tableTaskID . ' as taskID')
+                    ->leftJoin("$tableKodeBooking as dk", 'taskID.kodebooking', '=', 'dk.kodebooking')
+                    ->where('taskID.reupload', 1)
+                    ->whereBetween('taskID.tanggal', [$startDate, $endDate])
+                    ->whereNull('dk.kodebooking')
+                    ->distinct()
+                    ->pluck('taskID.kodebooking');
+
+                // Sertakan TaskID 99 (Pembatalan) yang masih pending dalam rentang pemeriksaan >= H-31
+                $kbTask99 = $task99Pending->filter(function ($t) use ($activeKbMap) {
+                    return !isset($activeKbMap[$t->kodebooking]);
+                })->pluck('kodebooking');
+
+                $candidateKbs = $kbFromDk
+                    ->concat($kbNoDk)
+                    ->concat($kbTask99)
+                    ->filter()
+                    ->unique()
+                    ->sort()
+                    ->values();
+            }
             $allowedTasksByKb = [];
+            $allTasksByKb = [];
+            $markDone99Kbs = [];
+            $markDoneByTask = [];
 
             if ($candidateKbs->isNotEmpty()) {
-                $allTasksByKb = [];
                 foreach ($candidateKbs->chunk(500) as $kbChunk) {
                     $rows = $data_taskID_model->newQuery()
                         ->whereIn('kodebooking', $kbChunk)
@@ -838,21 +842,23 @@ class PengirimanTaskIDController extends Controller
                         }
                     }
                     if ($detectedLastTask === 99) {
-                        $data_taskID_model->newQuery()
-                            ->where('kodebooking', '=', $kbKeyStr)
-                            ->where('reupload', 1)
-                            ->update(['reupload' => 0]);
+                        foreach ($tMap as $tRow) {
+                            if ((int) $tRow->reupload === 1) {
+                                $markDone99Kbs[] = $kbKeyStr;
+                                $tRow->reupload = 0;
+                            }
+                        }
                         continue;
                     } elseif ($detectedLastTask >= 1) {
-                        $data_taskID_model->newQuery()
-                            ->where('kodebooking', '=', $kbKeyStr)
-                            ->where('taskid', '<=', $detectedLastTask)
-                            ->where('reupload', 1)
-                            ->update(['reupload' => 0]);
+                        $needsDbUpdate = false;
                         foreach (range(1, $detectedLastTask) as $doneTid) {
-                            if (isset($tMap[$doneTid])) {
+                            if (isset($tMap[$doneTid]) && (int) $tMap[$doneTid]->reupload === 1) {
                                 $tMap[$doneTid]->reupload = 0;
+                                $needsDbUpdate = true;
                             }
+                        }
+                        if ($needsDbUpdate) {
+                            $markDoneByTask[$detectedLastTask][] = $kbKeyStr;
                         }
                     }
 
@@ -915,23 +921,37 @@ class PengirimanTaskIDController extends Controller
                 }
             }
 
-            // Ambil kembali data yang sudah tervalidasi & diurutkan per kodebooking dan taskid (1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7)
-            $validKbList = array_keys($allowedTasksByKb);
-            $dataArray = [];
-            if (!empty($validKbList)) {
-                foreach (array_chunk($validKbList, 500) as $vChunk) {
-                    $rows = $data_taskID_model->newQuery()
-                        ->whereIn('kodebooking', $vChunk)
+            // Eksekusi batch update (tanpa N+1 loop) untuk kodebooking yang sudah melewati TaskId terakhir N
+            if (!empty($markDone99Kbs)) {
+                foreach (array_chunk(array_unique($markDone99Kbs), 500) as $kbChunk) {
+                    $data_taskID_model->newQuery()
+                        ->whereIn('kodebooking', $kbChunk)
                         ->where('reupload', 1)
-                        ->orderBy('kodebooking', 'asc')
-                        ->orderBy('taskid', 'asc')
-                        ->get()
-                        ->toArray();
-                    foreach ($rows as $r) {
-                        $kbCode = $r['kodebooking'];
-                        $tid = (int) $r['taskid'];
-                        if (isset($allowedTasksByKb[$kbCode]) && in_array($tid, $allowedTasksByKb[$kbCode], true)) {
-                            $dataArray[] = $r;
+                        ->update(['reupload' => 0]);
+                }
+            }
+            foreach ($markDoneByTask as $maxTid => $kbList) {
+                foreach (array_chunk(array_unique($kbList), 500) as $kbChunk) {
+                    $data_taskID_model->newQuery()
+                        ->whereIn('kodebooking', $kbChunk)
+                        ->where('taskid', '<=', (int) $maxTid)
+                        ->where('reupload', 1)
+                        ->update(['reupload' => 0]);
+                }
+            }
+
+            // Susun dataArray langsung dari $allTasksByKb di memori (tanpa query ulang ke DB), urut kodebooking -> taskid
+            $dataArray = [];
+            if (!empty($allowedTasksByKb)) {
+                ksort($allowedTasksByKb);
+                foreach ($allowedTasksByKb as $kbCode => $allowedTids) {
+                    if (!isset($allTasksByKb[$kbCode])) {
+                        continue;
+                    }
+                    sort($allowedTids);
+                    foreach ($allowedTids as $tid) {
+                        if (isset($allTasksByKb[$kbCode][$tid]) && (int) $allTasksByKb[$kbCode][$tid]->reupload === 1) {
+                            $dataArray[] = $allTasksByKb[$kbCode][$tid]->toArray();
                         }
                     }
                 }
