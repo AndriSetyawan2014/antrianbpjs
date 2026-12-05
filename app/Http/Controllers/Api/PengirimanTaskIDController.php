@@ -707,12 +707,27 @@ class PengirimanTaskIDController extends Controller
             $tableKodeBooking = $kbTablesMap[$urlQL] ?? 'data_kodebooking';
             $data_taskID_model = (new data_taskid())->setTableByQL($urlQL);
 
-            // PROAKTIF: Batalkan Task 99 sebelum masuk queue jika sudah ada Task 3-7 (Batch Query tanpa N+1)
-            $task99Pending = $data_taskID_model->newQuery()
-                ->select('id', 'kodebooking')
-                ->where('taskid', 99)
-                ->where('reupload', 1)
-                ->get();
+            $task99StartDate = Carbon::parse($tanggal)->subDays(31)->toDateString();
+
+            // PROAKTIF: Batalkan Task 99 (rentang pemeriksaan >= H-31) sebelum masuk queue jika sudah ada Task 3-7 (Batch Query tanpa N+1)
+            $task99Query = $data_taskID_model->newQuery()
+                ->from($tableTaskID . ' as t99')
+                ->leftJoin("$tableKodeBooking as dk", 't99.kodebooking', '=', 'dk.kodebooking')
+                ->select('t99.id', 't99.kodebooking')
+                ->where('t99.taskid', 99)
+                ->where('t99.reupload', 1);
+            if (!empty($kodebooking)) {
+                $task99Query->where('t99.kodebooking', '=', (string) $kodebooking);
+            } else {
+                $task99Query->where(function ($t99DateQ) use ($task99StartDate) {
+                    $t99DateQ->where('dk.tanggalperiksa', '>=', $task99StartDate)
+                        ->orWhere(function ($subQ) use ($task99StartDate) {
+                            $subQ->whereNull('dk.kodebooking')
+                                ->where('t99.tanggal', '>=', $task99StartDate);
+                        });
+                });
+            }
+            $task99Pending = $task99Query->get();
             if ($task99Pending->isNotEmpty()) {
                 Log::info("[$urlQL] Melakukan pengecekan proaktif untuk " . $task99Pending->count() . " Task 99.");
                 $t99Kbs = $task99Pending->pluck('kodebooking')->filter()->unique()->values();
@@ -750,12 +765,21 @@ class PengirimanTaskIDController extends Controller
             $rawCandidates = $data_taskID_model->newQuery()->from($tableTaskID . ' as taskID')
                 ->leftJoin("$tableKodeBooking as dk", 'taskID.kodebooking', '=', 'dk.kodebooking')
                 ->where("taskID.reupload", 1)
-                ->where(function ($query) use ($tanggal, $isEmptyTanggal, $kodebooking) {
+                ->where(function ($query) use ($tanggal, $isEmptyTanggal, $kodebooking, $task99StartDate) {
                     if (!empty($kodebooking)) {
                         $query->where('taskID.kodebooking', $kodebooking);
                     } else {
-                        // Selalu sertakan TaskID 99 (Pembatalan) agar tidak tertunda filter tanggal pelayanan
-                        $query->where('taskID.taskid', 99)
+                        // Sertakan TaskID 99 (Pembatalan) hanya pada rentang pemeriksaan >= H-31
+                        $query->where(function ($t99Q) use ($task99StartDate) {
+                            $t99Q->where('taskID.taskid', 99)
+                                ->where(function ($t99DateQ) use ($task99StartDate) {
+                                    $t99DateQ->where('dk.tanggalperiksa', '>=', $task99StartDate)
+                                        ->orWhere(function ($subQ) use ($task99StartDate) {
+                                            $subQ->whereNull('dk.kodebooking')
+                                                ->where('taskID.tanggal', '>=', $task99StartDate);
+                                        });
+                                });
+                        })
                             ->orWhere(function ($q) use ($tanggal, $isEmptyTanggal) {
                                     if ($isEmptyTanggal) {
                                         $startDate = Carbon::parse($tanggal)->subDays(7)->toDateString();
