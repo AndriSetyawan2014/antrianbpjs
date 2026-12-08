@@ -753,16 +753,23 @@ public function rekapKodeBooking(Request $request)
         $TaskID->orderBy('dt.kodebooking', 'asc')->orderBy('dt.taskid', 'asc');
         $TaskID = $TaskID->get()->unique('id')->values();
 
-        $messageOptions = DB::table('data_taskids')
-            ->whereBetween('tanggal', [$startDate, $endDate])
-            ->whereNotNull('message')
-            ->where('message', '!=', '')
-            ->distinct()
-            ->orderBy('message')
-            ->pluck('message')
-            ->toArray();
+        $messageOptions = $this->getTaskIdMessageOptions('data_taskids', $startDate, $endDate);
 
         return view('TaskID', compact('TaskID', 'startDate', 'endDate', 'filterDate', 'messageFilter', 'messageOptions'));
+    }
+
+    private function getTaskIdMessageOptions(string $table, string $startDate, string $endDate): array
+    {
+        return Cache::remember("taskid_msg_opts:{$table}:{$startDate}:{$endDate}", 60, function () use ($table, $startDate, $endDate) {
+            return DB::table($table)
+                ->whereBetween('tanggal', [$startDate, $endDate])
+                ->whereNotNull('message')
+                ->where('message', '!=', '')
+                ->distinct()
+                ->orderBy('message')
+                ->pluck('message')
+                ->toArray();
+        });
     }
 
     public function rekapTaskId(Request $request)
@@ -893,11 +900,6 @@ public function qlkp_datakodebooking(Request $request)
 
     public function qlkp_TaskID(Request $request)
     {
-    // Pastikan tabel qlkp_data_taskids ada
-    if (!Schema::hasTable('qlkp_data_taskids')) {
-        return redirect()->back()->with('error', 'The table qlkp_data_taskid does not exist.');
-    }
-
     // Ambil data filter message dan tanggal dari query string
     $messageFilter = $request->input('message');
     $filterDate = $request->input('filter_date'); // Ambil filter_date jika ada
@@ -944,14 +946,7 @@ public function qlkp_datakodebooking(Request $request)
     // Ambil data sesuai filter
     $qlkp_TaskID = $qlkp_TaskID->get()->unique('id')->values();
 
-    $messageOptions = DB::table('qlkp_data_taskids')
-        ->whereBetween('tanggal', [$startDate, $endDate])
-        ->whereNotNull('message')
-        ->where('message', '!=', '')
-        ->distinct()
-        ->orderBy('message')
-        ->pluck('message')
-        ->toArray();
+    $messageOptions = $this->getTaskIdMessageOptions('qlkp_data_taskids', $startDate, $endDate);
 
     // Kirimkan data ke view qlkp_TaskID
     return view('qlkp_TaskID', compact(
@@ -1610,10 +1605,6 @@ public function qlkp_datakodebooking(Request $request)
 
     public function qltmg_TaskID(Request $request)
     {
-        if (!Schema::hasTable('qltmg_data_taskids')) {
-            return redirect()->back()->with('error', 'The table qltmg_data_taskids does not exist.');
-        }
-
         $messageFilter = $request->input('message');
         $filterDate = $request->input('filter_date');
         $startDate = $request->input('start_date', date('Y-m-d'));
@@ -1652,14 +1643,7 @@ public function qlkp_datakodebooking(Request $request)
         $qltmg_TaskID->orderBy('dt.kodebooking', 'asc')->orderBy('dt.taskid', 'asc');
         $qltmg_TaskID = $qltmg_TaskID->get()->unique('id')->values();
 
-        $messageOptions = DB::table('qltmg_data_taskids')
-            ->whereBetween('tanggal', [$startDate, $endDate])
-            ->whereNotNull('message')
-            ->where('message', '!=', '')
-            ->distinct()
-            ->orderBy('message')
-            ->pluck('message')
-            ->toArray();
+        $messageOptions = $this->getTaskIdMessageOptions('qltmg_data_taskids', $startDate, $endDate);
 
         return view('qltmg_TaskID', compact('qltmg_TaskID', 'startDate', 'endDate', 'filterDate', 'messageFilter', 'messageOptions'));
     }
