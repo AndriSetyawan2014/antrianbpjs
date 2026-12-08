@@ -731,10 +731,12 @@ $(document).ready(function () {
                     cancelButton: 'btn btn-outline-secondary px-4 py-2'
                 },
                 preConfirm: () => {
+                    var box = document.getElementById('jsonRawBox');
+                    var isJsonOpen = box && box.style.display === 'block';
                     var payloadText = document.getElementById('resendPayload') ? document.getElementById('resendPayload').value : '';
                     var payload = {};
                     try {
-                        if (payloadText.trim()) {
+                        if (isJsonOpen && payloadText.trim()) {
                             payload = JSON.parse(payloadText);
                         } else {
                             var getVal = function(id) { var el = document.getElementById(id); return el ? el.value : ''; };

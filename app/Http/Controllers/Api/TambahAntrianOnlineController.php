@@ -1453,7 +1453,9 @@ class TambahAntrianOnlineController extends Controller
             'quota_nonjkn_sisa' => 'sisakuotanonjkn', 'quota_nonjkn' => 'kuotanonjkn',
         ];
         foreach ($map as $field => $key) {
-            if (array_key_exists($key, $p)) $arr[$field] = $p[$key];
+            if (array_key_exists($key, $p) && $p[$key] !== null && $p[$key] !== '') {
+                $arr[$field] = $p[$key];
+            }
         }
         if (isset($p['jenispasien'])) {
             $arr['carabayar'] = (strtoupper($p['jenispasien']) === 'JKN') ? 'jknpbi' : 'umum';
