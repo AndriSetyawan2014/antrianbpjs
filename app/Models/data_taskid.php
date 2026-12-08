@@ -74,7 +74,6 @@ class data_taskid extends Model
      */
     public function setTableByQL($urlQL = 'QLJ')
     {
-        self::ensureAuditColumnsExist();
         $map = [
             'QLJ'   => 'data_taskids',
             'QLKP'  => 'qlkp_data_taskids',

@@ -574,7 +574,6 @@ class AntrianController extends Controller
 
     private function fetchMonitoringTaskidDetail($kodebooking, string $branch = 'QLJ')
     {
-        data_taskid::ensureAuditColumnsExist();
         $tableMap = [
             'QLJ' => 'data_taskids',
             'QLKP' => 'qlkp_data_taskids',
@@ -716,7 +715,6 @@ public function rekapKodeBooking(Request $request)
     // Method untuk TaskID tetap ada
     public function TaskID(Request $request)
     {
-        data_taskid::ensureAuditColumnsExist();
         $messageFilter = $request->input('message');
         $filterDate = $request->input('filter_date');
         $startDate = $request->input('start_date', date('Y-m-d')); // Default to today
@@ -899,7 +897,6 @@ public function qlkp_datakodebooking(Request $request)
     if (!Schema::hasTable('qlkp_data_taskids')) {
         return redirect()->back()->with('error', 'The table qlkp_data_taskid does not exist.');
     }
-    data_taskid::ensureAuditColumnsExist();
 
     // Ambil data filter message dan tanggal dari query string
     $messageFilter = $request->input('message');
@@ -1616,7 +1613,6 @@ public function qlkp_datakodebooking(Request $request)
         if (!Schema::hasTable('qltmg_data_taskids')) {
             return redirect()->back()->with('error', 'The table qltmg_data_taskids does not exist.');
         }
-        data_taskid::ensureAuditColumnsExist();
 
         $messageFilter = $request->input('message');
         $filterDate = $request->input('filter_date');
