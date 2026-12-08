@@ -184,13 +184,22 @@ class PengirimanTaskIDController extends Controller
             });
 
             if ($hasPendingOrFailed) {
-                $data_taskID_model->newQuery()
+                $hasActiveTasks3to7 = $existingRows->contains(function ($r) {
+                    return in_array((int) ($r->taskid ?? 0), [3, 4, 5, 6, 7], true);
+                });
+
+                $resetQuery = $data_taskID_model->newQuery()
                     ->where('kodebooking', $kodebooking)
                     ->where(function ($q) {
                         $q->whereNull('code')
                           ->orWhereNotIn('code', [200, 208]);
-                    })
-                    ->update(['reupload' => 1]);
+                    });
+
+                if ($hasActiveTasks3to7) {
+                    $resetQuery->where('taskid', '!=', 99);
+                }
+
+                $resetQuery->update(['reupload' => 1]);
             } else {
                 $data_taskID_model->newQuery()
                     ->where('kodebooking', $kodebooking)
@@ -571,6 +580,81 @@ class PengirimanTaskIDController extends Controller
             $data_taskID_gen = (new data_taskid())->setTableByQL($urlQL);
             $nowTs = now();
 
+            $this->listTaskCache = []; // Reset cache di awal proses
+
+            // Tentukan tabel dan model di luar loop untuk efisiensi
+            $taskTablesMap = [
+                'QLJ'   => 'data_taskids',
+                'QLKP'  => 'qlkp_data_taskids',
+                'QLTMG' => 'qltmg_data_taskids',
+            ];
+            $kbTablesMap = [
+                'QLJ'   => 'data_kodebooking',
+                'QLKP'  => 'qlkp_data_kodebooking',
+                'QLTMG' => 'qltmg_data_kodebooking',
+            ];
+            $tableTaskID = $taskTablesMap[$urlQL] ?? 'data_taskids';
+            $tableKodeBooking = $kbTablesMap[$urlQL] ?? 'data_kodebooking';
+            $data_taskID_model = (new data_taskid())->setTableByQL($urlQL);
+
+            $task99StartDate = Carbon::parse($tanggal)->subDays(31)->toDateString();
+
+            // PROAKTIF: Batalkan Task 99 (rentang pemeriksaan >= H-31) sebelum auto-generate & queue jika sudah ada Task 3-7
+            if (!empty($kodebooking)) {
+                $task99Pending = $data_taskID_model->newQuery()
+                    ->select('id', 'kodebooking')
+                    ->where('taskid', 99)
+                    ->where('reupload', 1)
+                    ->where('kodebooking', '=', (string) $kodebooking)
+                    ->get();
+            } else {
+                $t99WithDk = $data_taskID_model->newQuery()
+                    ->from($tableTaskID . ' as t99')
+                    ->join("$tableKodeBooking as dk", 't99.kodebooking', '=', 'dk.kodebooking')
+                    ->select('t99.id', 't99.kodebooking')
+                    ->where('t99.taskid', 99)
+                    ->where('t99.reupload', 1)
+                    ->where('dk.tanggalperiksa', '>=', $task99StartDate)
+                    ->get();
+
+                $t99NoDk = $data_taskID_model->newQuery()
+                    ->from($tableTaskID . ' as t99')
+                    ->leftJoin("$tableKodeBooking as dk", 't99.kodebooking', '=', 'dk.kodebooking')
+                    ->select('t99.id', 't99.kodebooking')
+                    ->where('t99.taskid', 99)
+                    ->where('t99.reupload', 1)
+                    ->where('t99.tanggal', '>=', $task99StartDate)
+                    ->whereNull('dk.kodebooking')
+                    ->get();
+
+                $task99Pending = $t99WithDk->concat($t99NoDk)->unique('id')->values();
+            }
+
+            $activeKbMap = [];
+            if ($task99Pending->isNotEmpty()) {
+                Log::info("[$urlQL] Melakukan pengecekan proaktif untuk " . $task99Pending->count() . " Task 99.");
+                $t99Kbs = $task99Pending->pluck('kodebooking')->filter()->unique()->values();
+                $activeKbs = collect();
+                foreach ($t99Kbs->chunk(500) as $kbChunk) {
+                    $found = $data_taskID_model->newQuery()
+                        ->whereIn('kodebooking', $kbChunk)
+                        ->whereIn('taskid', [3, 4, 5, 6, 7])
+                        ->distinct()
+                        ->pluck('kodebooking');
+                    $activeKbs = $activeKbs->merge($found);
+                }
+                $activeKbMap = array_flip($activeKbs->toArray());
+                $cancelIds = $task99Pending->filter(function ($t) use ($activeKbMap) {
+                    return isset($activeKbMap[$t->kodebooking]);
+                })->pluck('id');
+                foreach ($cancelIds->chunk(500) as $idChunk) {
+                    $data_taskID_model->newQuery()->whereIn('id', $idChunk)->update([
+                        'reupload' => 0,
+                        'message' => 'Skipped: Sudah ada Task Aktif (3-7) di lokal'
+                    ]);
+                }
+            }
+
             // Helper untuk auto-generate task yang kosong secara berurutan mundur (7->6, 6->5, 5->4, 4->3, 3->2, 2->1)
             $autoGenerateMissingPrevTask = function (int $srcTask, int $targetTask, int $minSec, int $maxSec) use ($data_taskID_gen, $urlQL, $kodebooking, $nowTs) {
                 $missingList = $data_taskID_gen->getTaskWithNullPrevTask($srcTask, $targetTask, $urlQL, $kodebooking)->toArray();
@@ -702,81 +786,6 @@ class PengirimanTaskIDController extends Controller
                 foreach (array_chunk($upsertTask7, 500) as $t7Chunk) {
                     $data_taskID_gen->newQuery()->upsert($t7Chunk, ['kodebooking', 'taskid'], [
                         'waktu', 'idpendaftaran', 'tanggal', 'jam', 'code', 'message', 'reupload', 'created_by', 'updated_by', 'updated_at'
-                    ]);
-                }
-            }
-
-            $this->listTaskCache = []; // Reset cache di awal proses
-
-            // Tentukan tabel dan model di luar loop untuk efisiensi
-            $taskTablesMap = [
-                'QLJ'   => 'data_taskids',
-                'QLKP'  => 'qlkp_data_taskids',
-                'QLTMG' => 'qltmg_data_taskids',
-            ];
-            $kbTablesMap = [
-                'QLJ'   => 'data_kodebooking',
-                'QLKP'  => 'qlkp_data_kodebooking',
-                'QLTMG' => 'qltmg_data_kodebooking',
-            ];
-            $tableTaskID = $taskTablesMap[$urlQL] ?? 'data_taskids';
-            $tableKodeBooking = $kbTablesMap[$urlQL] ?? 'data_kodebooking';
-            $data_taskID_model = (new data_taskid())->setTableByQL($urlQL);
-
-            $task99StartDate = Carbon::parse($tanggal)->subDays(31)->toDateString();
-
-            // PROAKTIF: Batalkan Task 99 (rentang pemeriksaan >= H-31) sebelum masuk queue jika sudah ada Task 3-7 (Batch Query tanpa OR lintas tabel)
-            if (!empty($kodebooking)) {
-                $task99Pending = $data_taskID_model->newQuery()
-                    ->select('id', 'kodebooking')
-                    ->where('taskid', 99)
-                    ->where('reupload', 1)
-                    ->where('kodebooking', '=', (string) $kodebooking)
-                    ->get();
-            } else {
-                $t99WithDk = $data_taskID_model->newQuery()
-                    ->from($tableTaskID . ' as t99')
-                    ->join("$tableKodeBooking as dk", 't99.kodebooking', '=', 'dk.kodebooking')
-                    ->select('t99.id', 't99.kodebooking')
-                    ->where('t99.taskid', 99)
-                    ->where('t99.reupload', 1)
-                    ->where('dk.tanggalperiksa', '>=', $task99StartDate)
-                    ->get();
-
-                $t99NoDk = $data_taskID_model->newQuery()
-                    ->from($tableTaskID . ' as t99')
-                    ->leftJoin("$tableKodeBooking as dk", 't99.kodebooking', '=', 'dk.kodebooking')
-                    ->select('t99.id', 't99.kodebooking')
-                    ->where('t99.taskid', 99)
-                    ->where('t99.reupload', 1)
-                    ->where('t99.tanggal', '>=', $task99StartDate)
-                    ->whereNull('dk.kodebooking')
-                    ->get();
-
-                $task99Pending = $t99WithDk->concat($t99NoDk)->unique('id')->values();
-            }
-
-            $activeKbMap = [];
-            if ($task99Pending->isNotEmpty()) {
-                Log::info("[$urlQL] Melakukan pengecekan proaktif untuk " . $task99Pending->count() . " Task 99.");
-                $t99Kbs = $task99Pending->pluck('kodebooking')->filter()->unique()->values();
-                $activeKbs = collect();
-                foreach ($t99Kbs->chunk(500) as $kbChunk) {
-                    $found = $data_taskID_model->newQuery()
-                        ->whereIn('kodebooking', $kbChunk)
-                        ->whereIn('taskid', [3, 4, 5, 6, 7])
-                        ->distinct()
-                        ->pluck('kodebooking');
-                    $activeKbs = $activeKbs->merge($found);
-                }
-                $activeKbMap = array_flip($activeKbs->toArray());
-                $cancelIds = $task99Pending->filter(function ($t) use ($activeKbMap) {
-                    return isset($activeKbMap[$t->kodebooking]);
-                })->pluck('id');
-                foreach ($cancelIds->chunk(500) as $idChunk) {
-                    $data_taskID_model->newQuery()->whereIn('id', $idChunk)->update([
-                        'reupload' => 0,
-                        'message' => 'Skipped: Sudah ada Task Aktif (3-7) di lokal'
                     ]);
                 }
             }

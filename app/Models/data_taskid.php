@@ -118,7 +118,11 @@ class data_taskid extends Model
             })
             ->leftJoin("{$this->table} as dt99", function ($join) {
                 $join->on('src.kodebooking', '=', 'dt99.kodebooking')
-                    ->where('dt99.taskid', '=', 99);
+                    ->where('dt99.taskid', '=', 99)
+                    ->where(function ($q) {
+                        $q->whereNull('dt99.message')
+                          ->orWhere('dt99.message', 'not like', 'Skipped: Sudah ada Task Aktif%');
+                    });
             });
 
         if ($prevLowerTaskId >= 1) {
@@ -192,7 +196,12 @@ class data_taskid extends Model
                 $join->on('dt6.kodebooking', '=', 'dt7.kodebooking')->where('dt7.taskid', '=', 7);
             })
             ->leftJoin("{$this->table} as dt99", function ($join) {
-                $join->on('dt6.kodebooking', '=', 'dt99.kodebooking')->where('dt99.taskid', '=', 99);
+                $join->on('dt6.kodebooking', '=', 'dt99.kodebooking')
+                    ->where('dt99.taskid', '=', 99)
+                    ->where(function ($q) {
+                        $q->whereNull('dt99.message')
+                          ->orWhere('dt99.message', 'not like', 'Skipped: Sudah ada Task Aktif%');
+                    });
             })
             ->where('dt6.taskid', '=', 6)
             ->where('dt6.waktu', '>', 0)
