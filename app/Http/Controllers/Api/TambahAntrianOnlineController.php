@@ -1165,11 +1165,23 @@ class TambahAntrianOnlineController extends Controller
             
             if (PHP_OS_FAMILY === 'Windows') {
                 // Perintah untuk Windows
-                $command = "start /B php artisan queue:work --queue=sync_lokal,default --tries=3 --timeout=600 > nul 2>&1";
+                $artisan = base_path('artisan');
+                $projectPath = base_path();
+                $phpPath = (defined('PHP_BINARY') && PHP_BINARY && stripos(basename(PHP_BINARY), 'php') === 0 && stripos(basename(PHP_BINARY), 'php-cgi') === false)
+                    ? PHP_BINARY
+                    : 'php';
+                $command = 'cd /D "' . $projectPath . '" && start /B "" "' . $phpPath . '" "' . $artisan . '" queue:work --queue=sync_lokal,default --tries=3 --timeout=600 > nul 2>&1';
                 pclose(popen($command, "r"));
             } else {
-                // Perintah untuk Linux (Ubuntu)
-                $phpPath = defined('PHP_BINARY') && PHP_BINARY ? PHP_BINARY : 'php';
+                // Perintah untuk Linux (Ubuntu): hindari PHP_BINARY jika berasal dari apache2 / php-fpm
+                $binName = defined('PHP_BINARY') && PHP_BINARY ? basename(PHP_BINARY) : '';
+                if ($binName && preg_match('/^php(\d+(\.\d+)?)?$/', $binName)) {
+                    $phpPath = PHP_BINARY;
+                } elseif (is_executable('/usr/bin/php')) {
+                    $phpPath = '/usr/bin/php';
+                } else {
+                    $phpPath = 'php';
+                }
                 $artisan = base_path('artisan');
                 $projectPath = base_path();
                 
