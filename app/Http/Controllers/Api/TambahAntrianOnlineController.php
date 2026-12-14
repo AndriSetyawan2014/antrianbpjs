@@ -470,7 +470,10 @@ class TambahAntrianOnlineController extends Controller
                 $bulan = $date->format('m');
                 $tahun = $date->format('Y');
                 $nomorreferensi_response = $this->nomor_rekon_arr($urlQL, $bulan, $tahun, $arr['nojkn'], 2);
-                if (isset($nomorreferensi_response['metadata']['response']['metaData']['code'])) {
+                if ($nomorreferensi_response instanceof \Illuminate\Http\JsonResponse) {
+                    $nomorreferensi_response = $nomorreferensi_response->getData(true);
+                }
+                if (is_array($nomorreferensi_response) && isset($nomorreferensi_response['metadata']['response']['metaData']['code'])) {
                     $nomorreferensi_response_code = $nomorreferensi_response['metadata']['response']['metaData']['code'];
                     if ($nomorreferensi_response_code == 200) {
                         if (isset($nomorreferensi_response['metadata']['response']['response']['list'][0]['noSuratKontrol'])) {

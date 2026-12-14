@@ -107,7 +107,7 @@ class SyncVclaimKunjunganJob implements ShouldQueue
 
             $log->update([
                 'status'      => 'error',
-                'message'     => $e->getMessage(),
+                'message'     => \Illuminate\Support\Str::limit($e->getMessage(), 250),
                 'finished_at' => now(),
             ]);
 
@@ -121,7 +121,7 @@ class SyncVclaimKunjunganJob implements ShouldQueue
 
         VclaimSyncLog::where('id', $this->syncLogId)->update([
             'status'      => 'error',
-            'message'     => 'Job gagal setelah semua percobaan: ' . $e->getMessage(),
+            'message'     => \Illuminate\Support\Str::limit('Job gagal setelah semua percobaan: ' . $e->getMessage(), 250),
             'finished_at' => now(),
         ]);
     }
