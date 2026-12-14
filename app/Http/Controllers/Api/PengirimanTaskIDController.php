@@ -498,8 +498,18 @@ class PengirimanTaskIDController extends Controller
                         });
 
                     $upsertData = [];
+                    $skippedInvalid = 0;
                     foreach ($chunk as $dataEntry) {
-                        $key = ($dataEntry['kodebooking'] ?? '') . '_' . ($dataEntry['taskid'] ?? '');
+                        $kodebookingVal = trim((string) ($dataEntry['kodebooking'] ?? ''));
+                        $waktuVal = $dataEntry['waktu'] ?? null;
+
+                        // Lewati record tanpa kodebooking atau waktu valid agar tidak memicu SQLSTATE[23000] NOT NULL violation
+                        if ($kodebookingVal === '' || empty($waktuVal) || !is_numeric($waktuVal)) {
+                            $skippedInvalid++;
+                            continue;
+                        }
+
+                        $key = $kodebookingVal . '_' . ($dataEntry['taskid'] ?? '');
                         
                         // Skip if already marked as reupload=0 locally
                         if ($existingSuccess->has($key)) {
@@ -512,12 +522,12 @@ class PengirimanTaskIDController extends Controller
                         }
 
                         $upsertData[] = [
-                            'kodebooking'   => $dataEntry['kodebooking'] ?? null,
-                            'waktu'         => $dataEntry['waktu'] ?? null,
+                            'kodebooking'   => $kodebookingVal,
+                            'waktu'         => $waktuVal,
                             'taskid'        => $dataEntry['taskid'] ?? null,
                             'idpendaftaran' => $dataEntry['idpendaftaran'] ?? null,
-                            'tanggal'       => Carbon::createFromTimestamp($dataEntry['waktu'] / 1000)->format('Y-m-d'),
-                            'jam'           => Carbon::createFromTimestamp($dataEntry['waktu'] / 1000)->format('H:i:s'),
+                            'tanggal'       => Carbon::createFromTimestamp($waktuVal / 1000)->format('Y-m-d'),
+                            'jam'           => Carbon::createFromTimestamp($waktuVal / 1000)->format('H:i:s'),
                             'code'          => $dataEntry['code'] ?? null,
                             'message'       => $dataEntry['message'] ?? null,
                             'reupload'      => $reupload,
@@ -525,6 +535,10 @@ class PengirimanTaskIDController extends Controller
                             'updated_by'    => 'Sync SIMRS',
                             'updated_at'    => now(),
                         ];
+                    }
+
+                    if ($skippedInvalid > 0) {
+                        Log::warning("[data_pending_taskID_get - $urlQL] Skipped $skippedInvalid invalid records (empty kodebooking/waktu) in chunk #" . ($index + 1));
                     }
 
                     if (!empty($upsertData)) {
@@ -548,7 +562,7 @@ class PengirimanTaskIDController extends Controller
                 return response()->json([
                     'metadata' => [
                         'code' => 200,
-                        'message' => 'OK. Processed ' . count($upsertData) . ' records and dispatched to queue.',
+                        'message' => 'OK. Processed ' . $totalUpserted . ' records and dispatched to queue.',
                     ],
                 ], 200);
             }

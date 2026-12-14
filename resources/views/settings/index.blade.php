@@ -465,30 +465,34 @@ $(document).ready(function() {
                 $.ajax({
                     url: endpoint,
                     type: 'GET',
-                    timeout: 300000,
+                    timeout: 1200000,
                     success: function(res) {
                         const msg = res?.metadata?.message || 'Sinkronisasi semua cabang selesai diproses.';
                         const branches = res?.response?.branches || null;
                         let detailHtml = `<p class="mb-2">${escapeHtml(msg)}</p>`;
+                        let hasError = false;
                         if (branches && typeof branches === 'object') {
                             detailHtml += '<div class="text-start small border rounded p-2 bg-light">';
                             Object.keys(branches).forEach(ql => {
                                 const b = branches[ql] || {};
                                 const ok = Number(b.code) >= 200 && Number(b.code) < 300;
+                                if (!ok) hasError = true;
                                 detailHtml += `<div class="mb-1"><span class="badge ${ok ? 'bg-success' : 'bg-danger'} me-1">${escapeHtml(ql)}</span> ${escapeHtml(b.message || 'Diproses')}</div>`;
                             });
                             detailHtml += '</div>';
                         }
                         Swal.fire({
-                            icon: 'success',
-                            title: 'Proses Selesai!',
+                            icon: hasError ? 'warning' : 'success',
+                            title: hasError ? 'Selesai dengan Catatan' : 'Proses Selesai!',
                             html: detailHtml,
                             confirmButtonText: 'OK'
                         }).then(refreshQueueStatus);
-                        queueToast(msg, 'success');
+                        queueToast(msg, hasError ? 'warning' : 'success');
                     },
-                    error: function(xhr) {
-                        const errMsg = xhr?.responseJSON?.metadata?.message || xhr?.responseJSON?.message || 'Gagal menghubungi server atau terjadi error saat memproses data.';
+                    error: function(xhr, status) {
+                        const errMsg = status === 'timeout'
+                            ? 'Waktu tunggu request habis (timeout). Proses sinkronisasi di server mungkin masih berjalan, silakan cek status queue secara berkala.'
+                            : (xhr?.responseJSON?.metadata?.message || xhr?.responseJSON?.message || 'Gagal menghubungi server atau terjadi error saat memproses data.');
                         Swal.fire({
                             icon: 'error',
                             title: 'Terjadi Kesalahan',
