@@ -1162,24 +1162,40 @@ public function qlkp_datakodebooking(Request $request)
             }
         }
 
-        $cacheKeyDokter = "{$config['cache_prefix']}_list_dokter_v1";
+        $cacheKeyDokter = "{$config['cache_prefix']}_list_dokter_v2";
         $listDokter = Cache::remember($cacheKeyDokter, 600, function () use ($tableKb) {
             return DB::table($tableKb)
                 ->whereNotNull('namadokter')
                 ->where('namadokter', '!=', '')
                 ->distinct()
-                ->orderBy('namadokter')
-                ->pluck('namadokter');
+                ->pluck('namadokter')
+                ->map(function ($v) {
+                    return trim((string) $v);
+                })
+                ->filter()
+                ->unique(function ($v) {
+                    return strtoupper($v);
+                })
+                ->sort(SORT_NATURAL | SORT_FLAG_CASE)
+                ->values();
         });
 
-        $cacheKeyPoli = "{$config['cache_prefix']}_list_poli_v1";
+        $cacheKeyPoli = "{$config['cache_prefix']}_list_poli_v2";
         $listPoli = Cache::remember($cacheKeyPoli, 600, function () use ($tableKb) {
             return DB::table($tableKb)
                 ->whereNotNull('namaunit')
                 ->where('namaunit', '!=', '')
                 ->distinct()
-                ->orderBy('namaunit')
-                ->pluck('namaunit');
+                ->pluck('namaunit')
+                ->map(function ($v) {
+                    return trim((string) $v);
+                })
+                ->filter()
+                ->unique(function ($v) {
+                    return strtoupper($v);
+                })
+                ->sort(SORT_NATURAL | SORT_FLAG_CASE)
+                ->values();
         });
 
         $query = DB::table($tableKb)
@@ -1198,10 +1214,10 @@ public function qlkp_datakodebooking(Request $request)
             ->groupBy('tanggalperiksa', 'bpjs_kodedokter', 'kodeunit', 'namadokter', 'namaunit', 'jammulai', 'jamakhir');
 
         if ($dokterFilter) {
-            $query->where('namadokter', $dokterFilter);
+            $query->whereRaw('UPPER(TRIM(namadokter)) = ?', [strtoupper(trim($dokterFilter))]);
         }
         if ($poliFilter) {
-            $query->where('namaunit', $poliFilter);
+            $query->whereRaw('UPPER(TRIM(namaunit)) = ?', [strtoupper(trim($poliFilter))]);
         }
 
         $schedules = $query->orderBy('tanggalperiksa', 'asc')
