@@ -1318,9 +1318,7 @@ public function qlkp_datakodebooking(Request $request)
             9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
         ];
 
-        $results = [];
-        $totalSesuai = 0;
-        $totalTidakSesuai = 0;
+        $groupedResults = [];
 
         foreach ($schedules as $sch) {
             $schJm = $sch->jammulai ? substr($sch->jammulai, 0, 5) : '';
@@ -1428,23 +1426,21 @@ public function qlkp_datakodebooking(Request $request)
                 }
             }
 
-            if ($kesesuaian === 'SESUAI') {
-                $totalSesuai++;
-            } else {
-                $totalTidakSesuai++;
-            }
+            $dedupKey = $sch->tanggalperiksa
+                . '|' . strtoupper(trim($sch->namadokter))
+                . '|' . strtoupper(trim($sch->nmpoli))
+                . '|' . $buka
+                . '|' . $tutup;
 
-            if ($statusFilter && $kesesuaian !== $statusFilter) {
-                continue;
-            }
+            $t4Waktu = $t4 ? (int) ($t4->waktu ?? 0) : PHP_INT_MAX;
 
-            $results[] = (object)[
+            $candidateRow = (object)[
                 'kdppk' => $kdppk,
                 'bulan_upd' => $bulanUpd,
                 'nmkc' => $config['nmkc'],
                 'nmppk' => $config['nmppk'],
-                'namadokter' => $sch->namadokter,
-                'nmpoli' => $sch->nmpoli,
+                'namadokter' => trim($sch->namadokter),
+                'nmpoli' => trim($sch->nmpoli),
                 'month_periode' => $monthPeriod,
                 'day_month_year' => $dayMonthYear,
                 'day_periode' => $dayPeriode,
@@ -1460,10 +1456,33 @@ public function qlkp_datakodebooking(Request $request)
                 'taskid_nosep' => $taskidNosep,
                 'kesesuaian' => $kesesuaian,
                 'keterangan' => $keterangan,
+                '_t4_waktu' => $t4Waktu,
             ];
+
+            if (!isset($groupedResults[$dedupKey]) || $t4Waktu < $groupedResults[$dedupKey]->_t4_waktu) {
+                $groupedResults[$dedupKey] = $candidateRow;
+            }
         }
 
-        $totalJadwal = count($schedules);
+        $results = [];
+        $totalSesuai = 0;
+        $totalTidakSesuai = 0;
+        $totalJadwal = count($groupedResults);
+
+        foreach ($groupedResults as $row) {
+            if ($row->kesesuaian === 'SESUAI') {
+                $totalSesuai++;
+            } else {
+                $totalTidakSesuai++;
+            }
+
+            if ($statusFilter && $row->kesesuaian !== $statusFilter) {
+                continue;
+            }
+
+            $results[] = $row;
+        }
+
         $persenSesuai = $totalJadwal > 0 ? round(($totalSesuai / $totalJadwal) * 100, 1) : 0;
 
         return view($config['view'], compact(
