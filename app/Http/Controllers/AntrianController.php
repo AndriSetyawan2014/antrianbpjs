@@ -1391,10 +1391,7 @@ public function qlkp_datakodebooking(Request $request)
             if ($t4 && $t4->jam) {
                 $jamT4 = substr($t4->jam, 0, 5);
                 $waktursDate = Carbon::parse($t4->tanggal ?? $sch->tanggalperiksa);
-                $wakturs = $waktursDate->format('n/j/y') . ' ' . ltrim($jamT4, '0');
-                if (empty(ltrim($jamT4, '0'))) {
-                    $wakturs = $waktursDate->format('n/j/y') . ' 0:00';
-                }
+                $wakturs = $waktursDate->format('d/m/Y') . ' ' . $jamT4;
 
                 $sepKey = ($t4->nojkn ?? '') . '|' . $sch->tanggalperiksa;
                 $taskidNosep = $vclaimSeps[$sepKey]
