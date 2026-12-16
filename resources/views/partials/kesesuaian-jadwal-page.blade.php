@@ -5,6 +5,21 @@
           $listDokter, $listPoli, $totalJadwal, $totalSesuai, $totalTidakSesuai, $persenSesuai
 --}}
 
+@push('styles')
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+<link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
+<style>
+    .select2-container--bootstrap-5 .select2-selection--single {
+        min-height: 31px;
+        padding: 0.25rem 0.5rem;
+        font-size: 0.875rem;
+    }
+    .select2-container--bootstrap-5 .select2-selection--single .select2-selection__rendered {
+        line-height: 1.5;
+    }
+</style>
+@endpush
+
 @section('page_title')
     <i class="fas fa-user-clock me-2 text-primary"></i>Kesesuaian Jadwal Dokter — {{ $branchTitle }}
 @endsection
@@ -102,16 +117,16 @@
                     <option value="TIDAK SESUAI" {{ ($statusFilter ?? '') === 'TIDAK SESUAI' ? 'selected' : '' }}>TIDAK SESUAI</option>
                 </select>
             </div>
-            <div class="col-auto">
-                <select name="namadokter" class="form-select form-select-sm" style="max-width: 200px;">
+            <div class="col-auto" style="min-width: 220px;">
+                <select name="namadokter" id="filter_namadokter" class="form-select form-select-sm select2-filter" data-placeholder="-- Semua Dokter --">
                     <option value="">-- Semua Dokter --</option>
                     @foreach($listDokter as $dok)
                         <option value="{{ $dok }}" {{ ($dokterFilter ?? '') === $dok ? 'selected' : '' }}>{{ $dok }}</option>
                     @endforeach
                 </select>
             </div>
-            <div class="col-auto">
-                <select name="nmpoli" class="form-select form-select-sm" style="max-width: 170px;">
+            <div class="col-auto" style="min-width: 180px;">
+                <select name="nmpoli" id="filter_nmpoli" class="form-select form-select-sm select2-filter" data-placeholder="-- Semua Poli --">
                     <option value="">-- Semua Poli --</option>
                     @foreach($listPoli as $p)
                         <option value="{{ $p }}" {{ ($poliFilter ?? '') === $p ? 'selected' : '' }}>{{ $p }}</option>
@@ -234,10 +249,19 @@
 @endsection
 
 @push('scripts')
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.17.1/xlsx.full.min.js"></script>
 <script>
 $(document).ready(function () {
+    $('.select2-filter').each(function () {
+        $(this).select2({
+            theme: 'bootstrap-5',
+            allowClear: true,
+            width: '100%',
+            placeholder: $(this).data('placeholder') || '-- Pilih --'
+        });
+    });
     var table = $('#tableKesesuaian').DataTable({
         paging: true,
         lengthChange: true,
