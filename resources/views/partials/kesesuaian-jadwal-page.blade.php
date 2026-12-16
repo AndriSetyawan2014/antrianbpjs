@@ -154,21 +154,20 @@
                 <thead class="table-light text-nowrap">
                     <tr>
                         <th style="width: 3%;">No</th>
-                        <th>Bulan Upd</th>
-                        <th>Nmkc</th>
+                        <th>Kdppk</th>
                         <th>Nmppk</th>
-                        <th>Nama Dokter</th>
                         <th>Nmpoli</th>
-                        <th>Month of Periode</th>
-                        <th>Day, Month, Year</th>
+                        <th>Nama Dokter</th>
+                        <th>Day of Periode Jadwal Dokter</th>
                         <th>Nama Hari</th>
                         <th class="text-center" title="Jam Buka Jadwal Dokter dari Bridging BPJS (HFIS)">Buka</th>
                         <th class="text-center" title="Jam Tutup Jadwal Dokter dari Bridging BPJS (HFIS)">Tutup</th>
+                        <th class="text-center" title="Waktu riil pelayanan pertama Task ID 4 di RS">wakturs</th>
+                        <th>taskid_nosep</th>
+                        <th class="text-center">kesesuaian</th>
                         <th>Kode Booking</th>
                         <th>No BPJS</th>
                         <th>Nama Pasien</th>
-                        <th class="text-center" title="Waktu riil pelayanan pertama Task ID 4 di RS">wakturs</th>
-                        <th class="text-center">KESESUAIAN</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -179,13 +178,11 @@
                     @endphp
                     <tr>
                         <td class="text-center">{{ $index + 1 }}</td>
-                        <td class="text-center">{{ $row->bulan_upd }}</td>
-                        <td>{{ $row->nmkc }}</td>
+                        <td class="text-center font-monospace">{{ $row->kdppk }}</td>
                         <td>{{ $row->nmppk }}</td>
-                        <td class="font-weight-bold">{{ $row->namadokter }}</td>
                         <td><span class="badge bg-secondary">{{ $row->nmpoli }}</span></td>
-                        <td class="text-center">{{ $row->month_periode }}</td>
-                        <td class="text-center">{{ $row->day_month_year }}</td>
+                        <td class="font-weight-bold">{{ $row->namadokter }}</td>
+                        <td class="text-center">{{ $row->day_periode }}</td>
                         <td class="text-center">{{ $row->nama_hari }}</td>
                         <td class="text-center font-weight-bold">
                             {{ $row->buka }}
@@ -194,6 +191,18 @@
                             @endif
                         </td>
                         <td class="text-center font-weight-bold">{{ $row->tutup }}</td>
+                        <td class="text-center {{ $row->wakturs === 'Tidak Ada' ? 'text-muted fst-italic' : 'text-primary font-weight-bold' }}">
+                            {{ $row->wakturs }}
+                        </td>
+                        <td class="font-monospace">{{ $row->taskid_nosep }}</td>
+                        <td class="text-center text-nowrap">
+                            <span class="badge {{ $badgeClass }} px-2 py-1" title="{{ $row->keterangan }}">
+                                <i class="fas {{ $isSesuai ? 'fa-check' : 'fa-times' }} me-1"></i>{{ $row->kesesuaian }}
+                            </span>
+                            @if(!$isSesuai && $row->wakturs !== 'Tidak Ada')
+                                <div class="text-muted" style="font-size:0.75rem;">{{ $row->keterangan }}</div>
+                            @endif
+                        </td>
                         <td>
                             @if($row->kodebooking !== '-')
                                 <span class="badge bg-light text-dark border font-monospace">{{ $row->kodebooking }}</span>
@@ -213,17 +222,6 @@
                                 <span class="font-weight-bold">{{ $row->nama_pasien }}</span>
                             @else
                                 <span class="text-muted">-</span>
-                            @endif
-                        </td>
-                        <td class="text-center {{ $row->wakturs === 'Tidak Ada' ? 'text-muted fst-italic' : 'text-primary font-weight-bold' }}">
-                            {{ $row->wakturs }}
-                        </td>
-                        <td class="text-center text-nowrap">
-                            <span class="badge {{ $badgeClass }} px-2 py-1" title="{{ $row->keterangan }}">
-                                <i class="fas {{ $isSesuai ? 'fa-check' : 'fa-times' }} me-1"></i>{{ $row->kesesuaian }}
-                            </span>
-                            @if(!$isSesuai && $row->wakturs !== 'Tidak Ada')
-                                <div class="text-muted" style="font-size:0.75rem;">{{ $row->keterangan }}</div>
                             @endif
                         </td>
                     </tr>
@@ -327,24 +325,20 @@ $(document).ready(function () {
         });
     });
 
-    // Export Excel
+    // Export Excel (sesuai format RSU QUEEN LATIFA.xlsx)
     $('#btnDownloadExcel').on('click', function () {
         var headers = [
-            'Bulan Upd',
-            'Nmkc',
+            'Kdppk',
             'Nmppk',
-            'Nama Dokter',
             'Nmpoli',
-            'Month of Periode Jadwal Dokter',
-            'Day, Month, Year of Periode Jadwal Dokter',
+            'Nama Dokter',
+            'Day of Periode Jadwal Dokter',
             'Nama Hari',
             'Buka',
             'Tutup',
-            'Kode Booking',
-            'No BPJS',
-            'Nama Pasien',
             'wakturs',
-            'KESESUAIAN'
+            'taskid_nosep',
+            'kesesuaian'
         ];
 
         var rows = [headers];
@@ -358,15 +352,11 @@ $(document).ready(function () {
                 $tds.eq(4).text().trim(),
                 $tds.eq(5).text().trim(),
                 $tds.eq(6).text().trim(),
-                $tds.eq(7).text().trim(),
+                $tds.eq(7).text().replace('BPJS', '').trim(),
                 $tds.eq(8).text().trim(),
-                $tds.eq(9).text().replace('BPJS', '').trim(),
+                $tds.eq(9).text().trim(),
                 $tds.eq(10).text().trim(),
-                $tds.eq(11).text().trim(),
-                $tds.eq(12).text().trim(),
-                $tds.eq(13).text().trim(),
-                $tds.eq(14).text().trim(),
-                $tds.eq(15).find('.badge').text().trim()
+                $tds.eq(11).find('.badge').text().trim()
             ]);
         });
 

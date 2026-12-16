@@ -1272,14 +1272,34 @@ public function qlkp_datakodebooking(Request $request)
             ->unique()
             ->toArray();
 
+        $kdppk = config('bpjs.vclaim_kode_ppk.' . $urlQL, env('BPJS_VCLAIM_KODEPPK_' . $urlQL, '-'));
+        if (empty($kdppk)) {
+            $kdppk = '-';
+        }
+
         $vclaimNames = [];
+        $vclaimSeps = [];
         if (!empty($allNojkn) && Schema::hasTable('vclaim_kunjungan')) {
-            $vclaimNames = DB::table('vclaim_kunjungan')
+            $vclaimRows = DB::table('vclaim_kunjungan')
                 ->whereIn('no_kartu', $allNojkn)
-                ->whereNotNull('nama')
-                ->where('nama', '!=', '')
-                ->pluck('nama', 'no_kartu')
-                ->toArray();
+                ->whereBetween('tgl_kunjungan', [$startDate, $endDate])
+                ->select('no_kartu', 'tgl_kunjungan', 'nama', 'no_sep')
+                ->get();
+
+            foreach ($vclaimRows as $vr) {
+                if (!empty($vr->nama) && !isset($vclaimNames[$vr->no_kartu])) {
+                    $vclaimNames[$vr->no_kartu] = $vr->nama;
+                }
+                if (!empty($vr->no_sep)) {
+                    $sepKey = $vr->no_kartu . '|' . $vr->tgl_kunjungan;
+                    if (!isset($vclaimSeps[$sepKey])) {
+                        $vclaimSeps[$sepKey] = $vr->no_sep;
+                    }
+                    if (!isset($vclaimSeps[$vr->no_kartu])) {
+                        $vclaimSeps[$vr->no_kartu] = $vr->no_sep;
+                    }
+                }
+            }
         }
 
         $daysMap = [
@@ -1330,6 +1350,7 @@ public function qlkp_datakodebooking(Request $request)
             $namaHari = $daysMap[$dt->englishDayOfWeek] ?? strtoupper($dt->isoFormat('dddd'));
             $monthPeriod = $dt->format('M-y');
             $dayMonthYear = $dt->format('d-M-y');
+            $dayPeriode = $dt->format('F j, Y');
 
             // Menentukan jam BUKA dan TUTUP sesuai Bridging Jadwal BPJS
             $buka = null;
@@ -1362,8 +1383,9 @@ public function qlkp_datakodebooking(Request $request)
             }
 
             $wakturs = 'Tidak Ada';
-            $kesesuaian = 'TIDAK SESUAI';
-            $keterangan = 'Tidak Ada Pelayanan Task 4';
+            $kesesuaian = 'SESUAI';
+            $keterangan = 'Tidak Ada Pelayanan';
+            $taskidNosep = '';
 
             if ($t4 && $t4->jam) {
                 $jamT4 = substr($t4->jam, 0, 5);
@@ -1372,6 +1394,10 @@ public function qlkp_datakodebooking(Request $request)
                 if (empty(ltrim($jamT4, '0'))) {
                     $wakturs = $waktursDate->format('n/j/y') . ' 0:00';
                 }
+
+                $sepKey = ($t4->nojkn ?? '') . '|' . $sch->tanggalperiksa;
+                $taskidNosep = $vclaimSeps[$sepKey]
+                    ?? ($vclaimSeps[$t4->nojkn ?? ''] ?? ($t4->kodebooking ?? ''));
 
                 if ($buka !== '-' && $tutup !== '-') {
                     try {
@@ -1408,6 +1434,7 @@ public function qlkp_datakodebooking(Request $request)
             }
 
             $results[] = (object)[
+                'kdppk' => $kdppk,
                 'bulan_upd' => $bulanUpd,
                 'nmkc' => $config['nmkc'],
                 'nmppk' => $config['nmppk'],
@@ -1415,6 +1442,7 @@ public function qlkp_datakodebooking(Request $request)
                 'nmpoli' => $sch->nmpoli,
                 'month_periode' => $monthPeriod,
                 'day_month_year' => $dayMonthYear,
+                'day_periode' => $dayPeriode,
                 'tanggalperiksa' => $sch->tanggalperiksa,
                 'nama_hari' => $namaHari,
                 'buka' => $buka,
@@ -1424,6 +1452,7 @@ public function qlkp_datakodebooking(Request $request)
                 'no_bpjs' => $noBpjs,
                 'nama_pasien' => $namaPasien,
                 'wakturs' => $wakturs,
+                'taskid_nosep' => $taskidNosep,
                 'kesesuaian' => $kesesuaian,
                 'keterangan' => $keterangan,
             ];
