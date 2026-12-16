@@ -1357,6 +1357,7 @@ public function qlkp_datakodebooking(Request $request)
             // Day of Periode Jadwal Dokter = tanggal akhir pekan (Hari Minggu) dari periode minggu tersebut (Senin–Minggu), format Indonesia
             $endOfWeekDt = $dt->copy()->endOfWeek(Carbon::SUNDAY);
             $dayPeriode = $endOfWeekDt->day . ' ' . ($bulanIdMap[$endOfWeekDt->month] ?? $endOfWeekDt->format('F')) . ' ' . $endOfWeekDt->year;
+            $dayPeriodeSort = $endOfWeekDt->format('Y-m-d') . '|' . $sch->tanggalperiksa;
 
             // Menentukan jam BUKA dan TUTUP sesuai Bridging Jadwal BPJS
             $buka = null;
@@ -1444,6 +1445,7 @@ public function qlkp_datakodebooking(Request $request)
                 'month_periode' => $monthPeriod,
                 'day_month_year' => $dayMonthYear,
                 'day_periode' => $dayPeriode,
+                'day_periode_sort' => $dayPeriodeSort,
                 'tanggalperiksa' => $sch->tanggalperiksa,
                 'nama_hari' => $namaHari,
                 'buka' => $buka,

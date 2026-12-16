@@ -182,7 +182,7 @@
                         <td>{{ $row->nmppk }}</td>
                         <td><span class="badge bg-secondary">{{ $row->nmpoli }}</span></td>
                         <td class="font-weight-bold">{{ $row->namadokter }}</td>
-                        <td class="text-center" title="Tanggal praktik: {{ $row->tanggalperiksa }}">{{ $row->day_periode }}</td>
+                        <td class="text-center" data-order="{{ $row->day_periode_sort }}" title="Tanggal praktik: {{ $row->tanggalperiksa }}">{{ $row->day_periode }}</td>
                         <td class="text-center">{{ $row->nama_hari }}</td>
                         <td class="text-center font-weight-bold">
                             {{ $row->buka }}
