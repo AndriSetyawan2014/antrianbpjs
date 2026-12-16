@@ -1350,7 +1350,8 @@ public function qlkp_datakodebooking(Request $request)
             $namaHari = $daysMap[$dt->englishDayOfWeek] ?? strtoupper($dt->isoFormat('dddd'));
             $monthPeriod = $dt->format('M-y');
             $dayMonthYear = $dt->format('d-M-y');
-            $dayPeriode = $dt->format('F j, Y');
+            // Day of Periode Jadwal Dokter = tanggal akhir pekan (Hari Minggu) dari periode minggu tersebut (Senin–Minggu)
+            $dayPeriode = $dt->copy()->endOfWeek(Carbon::SUNDAY)->format('F j, Y');
 
             // Menentukan jam BUKA dan TUTUP sesuai Bridging Jadwal BPJS
             $buka = null;

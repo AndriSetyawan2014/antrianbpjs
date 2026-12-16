@@ -144,7 +144,7 @@
     <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
         <div>
             <h6 class="m-0 font-weight-bold text-primary"><i class="fas fa-table me-2"></i>Laporan Kesesuaian Jadwal Dokter BPJS (HFIS) vs Waktu Pelayanan RS</h6>
-            <small class="text-muted">Waktu Buka dan Tutup bersumber dari Bridging Jadwal BPJS (HFIS)</small>
+            <small class="text-muted">Waktu Buka dan Tutup bersumber dari Bridging Jadwal BPJS (HFIS). <b>Day of Periode Jadwal Dokter</b> adalah tanggal akhir pekan (<b>Hari Minggu</b>) dari periode mingguan (Senin–Minggu).</small>
         </div>
         <span class="badge bg-light text-muted border">Kaidah BPJS: Toleransi mulai max 60 menit sebelum jam buka s/d jam tutup</span>
     </div>
@@ -158,7 +158,7 @@
                         <th>Nmppk</th>
                         <th>Nmpoli</th>
                         <th>Nama Dokter</th>
-                        <th>Day of Periode Jadwal Dokter</th>
+                        <th title="Rentang periode mingguan (Senin–Minggu), direkap pada tanggal akhir pekan (Hari Minggu)">Day of Periode Jadwal Dokter <i class="fas fa-info-circle text-muted ms-1"></i></th>
                         <th>Nama Hari</th>
                         <th class="text-center" title="Jam Buka Jadwal Dokter dari Bridging BPJS (HFIS)">Buka</th>
                         <th class="text-center" title="Jam Tutup Jadwal Dokter dari Bridging BPJS (HFIS)">Tutup</th>
@@ -182,7 +182,7 @@
                         <td>{{ $row->nmppk }}</td>
                         <td><span class="badge bg-secondary">{{ $row->nmpoli }}</span></td>
                         <td class="font-weight-bold">{{ $row->namadokter }}</td>
-                        <td class="text-center">{{ $row->day_periode }}</td>
+                        <td class="text-center" title="Tanggal praktik: {{ $row->tanggalperiksa }}">{{ $row->day_periode }}</td>
                         <td class="text-center">{{ $row->nama_hari }}</td>
                         <td class="text-center font-weight-bold">
                             {{ $row->buka }}
